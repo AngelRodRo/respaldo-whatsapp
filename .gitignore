@@ -1,0 +1,10 @@
+# Datos personales: nunca deben subirse
+respaldo_whatsapp/
+whatsapp_*/
+visor_datos/
+*.db
+*.crypt*
+*.key
+
+__pycache__/
+.DS_Store

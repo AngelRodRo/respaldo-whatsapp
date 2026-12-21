@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mis chats exportados</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+[hidden]{display:none!important}
+body{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;height:100vh;display:flex;color:#111b21;background:#f0f2f5}
+aside{width:340px;flex:none;display:flex;flex-direction:column;background:#fff;border-right:1px solid #d1d7db}
+main{flex:1;min-width:0;display:flex;flex-direction:column;background:#efeae2}
+header{display:flex;gap:10px;align-items:center;padding:10px 14px;background:#f0f2f5;min-height:60px}
+h1{font-size:18px}
+input{font:inherit;font-size:14px;border:1px solid #d1d7db;border-radius:8px;padding:7px 10px;background:#fff;min-width:0}
+#buscar{margin:8px 12px}
+#lista{overflow-y:auto;flex:1}
+.chat{display:flex;gap:12px;width:100%;padding:10px 14px;border:0;border-bottom:1px solid #f0f2f5;background:none;font:inherit;text-align:left;cursor:pointer;color:inherit}
+.chat:hover{background:#f5f6f6}
+.chat.activo{background:#e9edef}
+.avatar{width:44px;height:44px;flex:none;border-radius:50%;display:grid;place-items:center;background:#7a8c99;color:#fff;font-weight:600}
+.info{flex:1;min-width:0}
+.fila{display:flex;justify-content:space-between;gap:8px}
+.nombre,.vista{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.nombre{font-weight:600;font-size:15px}
+.vista,.cuando{color:#667781;font-size:13px}
+.cuando{flex:none}
+#titulo{flex:1;min-width:0}
+#titulo b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#titulo small{color:#667781}
+#volver{display:none;border:0;background:none;font-size:22px;cursor:pointer}
+#mensajes{flex:1;overflow-y:auto;padding:16px 6%;display:flex;flex-direction:column;gap:4px}
+.m{max-width:min(70%,520px);align-self:flex-start;background:#fff;border-radius:8px;padding:6px 9px;font-size:14.2px;line-height:1.4;box-shadow:0 1px 1px #0002;flex:none}
+.m.yo{align-self:flex-end;background:#d9fdd3}
+.autor{font-size:13px;font-weight:600}
+.texto{white-space:pre-wrap;overflow-wrap:anywhere}
+.hora{font-size:11px;color:#667781;text-align:right}
+.dia,.mas{align-self:center;flex:none;background:#fff;color:#54656f;border:0;border-radius:8px;padding:5px 12px;font-size:12.5px;margin:8px 0;box-shadow:0 1px 1px #0002}
+.mas{cursor:pointer}
+.m img,.m video{display:block;max-width:100%;max-height:320px;border-radius:6px;cursor:pointer}
+.m audio{display:block;width:280px;max-width:100%}
+.doc{display:block;background:#0000000d;border-radius:6px;padding:10px;color:inherit;overflow-wrap:anywhere}
+.falta{color:#667781;font-style:italic}
+#vacio{margin:auto;color:#667781;text-align:center;padding:24px}
+#grande{position:fixed;inset:0;background:#000e;display:grid;place-items:center;cursor:zoom-out}
+#grande img{max-width:95vw;max-height:95vh}
+@media(max-width:700px){
+  aside{width:100%}main{display:none}
+  body.abierto aside{display:none}body.abierto main{display:flex}
+  #volver{display:block}.m{max-width:85%}#enchat{width:110px}
+}
+</style>
+</head>
+<body>
+<aside>
+  <header><h1>Chats exportados</h1></header>
+  <input id="buscar" type="search" placeholder="Buscar contacto o número">
+  <div id="lista"></div>
+</aside>
+<main>
+  <header id="cabecera" hidden>
+    <button id="volver" aria-label="Volver">‹</button>
+    <div id="titulo"><b></b><small></small></div>
+    <input id="enchat" type="search" placeholder="Buscar en el chat">
+  </header>
+  <div id="vacio">Elige un chat para ver la conversación.</div>
+  <div id="mensajes" hidden></div>
+</main>
+<div id="grande" hidden><img alt=""></div>
+
+<script src="visor_datos/chats.js"></script>
+<script>
+"use strict";
+// Todo el texto se inserta con textContent: un mensaje nunca se ejecuta como código.
+const $ = s => document.querySelector(s);
+const chats = window.CHATS || [];
+const cargados = {};
+const BLOQUE = 200;
+const COLORES = ["#c4532d", "#0b7a75", "#6b4fbb", "#a8326e", "#2d6cc4", "#8a6d0b"];
+let actual = null, visibles = [], desde = 0;
+
+function el(etiqueta, clase, texto) {
+  const e = document.createElement(etiqueta);
+  if (clase) e.className = clase;
+  if (texto != null) e.textContent = texto;
+  return e;
+}
+const ruta = r => r.split("/").map(encodeURIComponent).join("/");
+const dia = ms => ms ? new Date(ms).toLocaleDateString("es", {day: "numeric", month: "long", year: "numeric"}) : "";
+const hora = ms => ms ? new Date(ms).toLocaleTimeString("es", {hour: "2-digit", minute: "2-digit"}) : "";
+const simple = t => (t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+
+function pintarLista() {
+  const filtro = simple($("#buscar").value);
+  const varias = new Set(chats.map(c => c.app)).size > 1;
+  $("#lista").replaceChildren(...chats.filter(c => simple(c.nombre).includes(filtro)).map(c => {
+    const boton = el("button", "chat" + (c === actual ? " activo" : ""));
+    const info = el("div", "info"), arriba = el("div", "fila");
+    arriba.append(el("span", "nombre", c.nombre),
+      el("span", "cuando", c.ultimo ? new Date(c.ultimo).toLocaleDateString("es") : ""));
+    info.append(arriba, el("div", "vista", (varias ? c.app + " · " : "") + c.vista));
+    boton.append(el("div", "avatar", c.grupo ? "👥" : ([...c.nombre][0] || "?").toUpperCase()), info);
+    boton.onclick = () => abrir(c);
+    return boton;
+  }));
+}
+
+// Los mensajes de cada chat están en su propio archivo y se cargan al abrirlo.
+window.CARGAR = (id, mensajes) => { cargados[id] = mensajes; };
+
+function abrir(c) {
+  actual = c;
+  document.body.classList.add("abierto");
+  $("#cabecera").hidden = false;
+  $("#vacio").hidden = true;
+  $("#mensajes").hidden = false;
+  $("#titulo b").textContent = c.nombre;
+  $("#titulo small").textContent = c.total + " mensajes";
+  $("#enchat").value = "";
+  pintarLista();
+  if (cargados[c.id]) return mostrar();
+  $("#mensajes").replaceChildren(el("div", "dia", "Cargando…"));
+  const s = el("script");
+  s.src = "visor_datos/" + c.id + ".js";
+  s.onload = () => { if (actual === c) mostrar(); };
+  s.onerror = () => $("#mensajes").replaceChildren(el("div", "dia", "No se pudo cargar este chat."));
+  document.body.append(s);
+}
+
+function mostrar() {
+  const filtro = simple($("#enchat").value);
+  const todos = cargados[actual.id] || [];
+  visibles = filtro ? todos.filter(m => simple(m.texto).includes(filtro)) : todos;
+  desde = Math.max(0, visibles.length - BLOQUE);
+  pintarMensajes();
+  $("#mensajes").scrollTop = $("#mensajes").scrollHeight;
+}
+
+function adjunto(m) {
+  const tipo = m.archivo.split("/").at(-2), url = ruta(m.archivo), nombre = m.archivo.split("/").pop();
+  if (tipo === "Imagenes" || tipo === "Stickers") {
+    const img = el("img");
+    img.src = url; img.alt = nombre; img.loading = "lazy";
+    img.onclick = () => { $("#grande img").src = url; $("#grande").hidden = false; };
+    return img;
+  }
+  if (tipo === "Audios" || tipo === "Videos") {
+    const medio = el(tipo === "Audios" ? "audio" : "video");
+    medio.src = url; medio.controls = true; medio.preload = "none";
+    return medio;
+  }
+  const enlace = el("a", "doc", "📄 " + nombre);
+  enlace.href = url; enlace.target = "_blank"; enlace.rel = "noopener";
+  return enlace;
+}
+
+function pintarMensajes() {
+  const nodos = [];
+  if (!visibles.length) nodos.push(el("div", "dia", "Sin resultados"));
+  if (desde > 0) {
+    const mas = el("button", "mas", "Ver mensajes anteriores");
+    mas.onclick = () => {
+      const caja = $("#mensajes"), antes = caja.scrollHeight - caja.scrollTop;
+      desde = Math.max(0, desde - BLOQUE);
+      pintarMensajes();
+      caja.scrollTop = caja.scrollHeight - antes;
+    };
+    nodos.push(mas);
+  }
+  let ultimoDia = "";
+  for (const m of visibles.slice(desde)) {
+    const d = dia(m.fecha);
+    if (d !== ultimoDia) { nodos.push(el("div", "dia", d)); ultimoDia = d; }
+    const burbuja = el("div", m.yo ? "m yo" : "m");
+    if (actual.grupo && !m.yo) {
+      const autor = el("div", "autor", m.autor);
+      const suma = [...m.autor].reduce((a, c) => a + c.codePointAt(0), 0);
+      autor.style.color = COLORES[suma % COLORES.length];
+      burbuja.append(autor);
+    }
+    if (m.archivo) burbuja.append(adjunto(m));
+    if (m.falta) burbuja.append(el("div", "falta", "Archivo no disponible: " + m.falta));
+    if (m.texto) burbuja.append(el("div", "texto", m.texto));
+    burbuja.append(el("div", "hora", hora(m.fecha)));
+    nodos.push(burbuja);
+  }
+  $("#mensajes").replaceChildren(...nodos);
+}
+
+$("#buscar").oninput = pintarLista;
+$("#enchat").oninput = () => { if (cargados[actual.id]) mostrar(); };
+$("#volver").onclick = () => document.body.classList.remove("abierto");
+$("#grande").onclick = () => { $("#grande").hidden = true; };
+document.onkeydown = e => { if (e.key === "Escape") $("#grande").hidden = true; };
+pintarLista();
+if (!chats.length) $("#vacio").textContent = "No hay chats exportados.";
+</script>
+</body>
+</html>
