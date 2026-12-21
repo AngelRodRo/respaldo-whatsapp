@@ -59,7 +59,10 @@ small{color:#667;display:block}img,video{max-width:100%;max-height:360px;display
 # ---------- Teléfono ----------
 
 def adb(*args):
-    return subprocess.run(["adb", *args], capture_output=True, text=True, errors="replace")
+    # adb responde en UTF-8; Windows usaría otra codificación por defecto.
+    return subprocess.run(
+        ["adb", *args], capture_output=True, encoding="utf-8", errors="replace"
+    )
 
 
 def shell(comando):
@@ -68,7 +71,10 @@ def shell(comando):
 
 def comprobar_telefono():
     if not shutil.which("adb"):
-        sys.exit("No se encontró adb. Instálalo con: brew install android-platform-tools")
+        sys.exit(
+            "No se encontró adb. macOS: brew install android-platform-tools. "
+            "Windows: winget install Google.PlatformTools"
+        )
 
     lineas = adb("devices").stdout.splitlines()[1:]
     estados = [l.split()[1] for l in lineas if len(l.split()) >= 2]
@@ -172,9 +178,11 @@ def columnas(db, tabla):
 
 def limpiar(nombre):
     """Quita caracteres que no se permiten en nombres de carpeta."""
-    nombre = re.sub(r'[/\\:\x00-\x1f]', "_", nombre).strip(". ")
-    # macOS limita los nombres a 255 bytes.
-    return nombre.encode()[:200].decode(errors="ignore") or "Sin nombre"
+    nombre = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "_", nombre)
+    # Nombres cortos: Windows limita la ruta completa a unos 260 caracteres.
+    nombre = nombre.encode("utf-8", "ignore")[:80].decode("utf-8", "ignore")
+    # Windows no admite nombres que terminen en punto o espacio.
+    return nombre.strip(". ") or "Sin nombre"
 
 
 def buscar_archivo(local, ruta):
