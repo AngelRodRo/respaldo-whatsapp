@@ -161,6 +161,16 @@ macOS and Linux:
 ~/wsp-venv/bin/python copiar_whatsapp.py --destino ~/Desktop/respaldo_whatsapp
 ```
 
+To copy only specific chats, add `--contacto` with a name (partial is fine) or a
+phone number, once per chat:
+
+```bash
+~/wsp-venv/bin/python copiar_whatsapp.py --contacto "Ana" --contacto +18095550199
+```
+
+Only those chats and their files are saved. The backup holds every chat, so it
+is deleted from the output folder when this option is used.
+
 `--destino` sets the output folder. The script asks for your 64-digit key while
 it runs and does not store it. The key is not shown as you type; on Windows,
 right-click to paste it. Press Enter without a key to copy only the files and

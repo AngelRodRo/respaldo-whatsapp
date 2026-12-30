@@ -10,6 +10,7 @@ Antes de ejecutarlo:
 
 Uso:
     python copiar_whatsapp.py --destino ~/Desktop/respaldo_whatsapp
+    python copiar_whatsapp.py --contacto "Ana" --contacto +18095550199
 
 Al terminar, abre visor.html (en la carpeta de destino) para recorrer los chats.
 El archivo visor.html debe estar junto a este script.
@@ -27,6 +28,7 @@ import shutil
 import sqlite3
 import subprocess
 import sys
+import unicodedata
 import zlib
 from datetime import datetime
 from pathlib import Path
@@ -238,7 +240,7 @@ def fecha(milisegundos):
         return ""
 
 
-def generar_chats(ruta_db, local, agenda, indice):
+def generar_chats(ruta_db, local, agenda, indice, raiz, buscados, encontrados):
     db = sqlite3.connect(ruta_db)
     jids = {i: (u or "", s or "") for i, u, s in db.execute("SELECT _id, user, server FROM jid")}
     # WhatsApp usa identificadores "lid"; jid_map los relaciona con el número.
@@ -269,6 +271,16 @@ def generar_chats(ruta_db, local, agenda, indice):
 
     total_chats = total_mensajes = faltantes = 0
     usados = set()
+    if buscados:
+        elegidos = {}
+        for (usuario, servidor), (titulo, ids) in chats.items():
+            aciertos = [b for b in buscados if coincide(b, titulo, usuario, servidor)]
+            if aciertos:
+                encontrados.update(aciertos)
+                elegidos[(usuario, servidor)] = (titulo, ids)
+                print(f"  Elegido: {titulo}")
+        chats = elegidos
+
     for titulo, ids in chats.values():
         marcas = ",".join("?" * len(ids))
         filas = db.execute(
@@ -309,6 +321,8 @@ def generar_chats(ruta_db, local, agenda, indice):
                 partes = []
                 adjunto = falta = None
                 if archivo:
+                    if buscados:
+                        traer_archivo(raiz, local, archivo)
                     origen = buscar_archivo(local, archivo)
                     if origen:
                         relativa = agregar_archivo(origen, carpeta)
@@ -339,6 +353,36 @@ def generar_chats(ruta_db, local, agenda, indice):
     print(f"  {total_chats} chats, {total_mensajes} mensajes")
     if faltantes:
         print(f"  {faltantes} archivos ya no estaban en el teléfono")
+
+
+# ---------- Filtro por contacto ----------
+
+def simple(texto):
+    """Minúsculas y sin tildes, para comparar nombres."""
+    texto = unicodedata.normalize("NFD", texto.casefold())
+    return "".join(c for c in texto if not unicodedata.combining(c))
+
+
+def coincide(buscado, titulo, usuario, servidor):
+    if re.fullmatch(r"[\d\s()+.-]+", buscado):
+        numero = re.sub(r"\D", "", buscado).lstrip("0")
+        return (
+            servidor == "s.whatsapp.net" and len(numero) >= 7 and usuario.endswith(numero)
+        )
+    return bool(buscado.strip()) and simple(buscado.strip()) in simple(titulo)
+
+
+def traer_archivo(raiz, local, ruta):
+    """Copia del teléfono un solo archivo mencionado en la base de datos."""
+    posicion = (ruta or "").find("Media/")
+    if posicion < 0:
+        return
+    relativa = ruta[posicion:]
+    if ".." in relativa.split("/") or (local / relativa).is_file():
+        return
+    carpeta = (local / relativa).parent
+    carpeta.mkdir(parents=True, exist_ok=True)
+    adb("pull", "-a", f"{raiz}/{relativa}", str(carpeta))
 
 
 # ---------- Visor ----------
@@ -373,6 +417,10 @@ def crear_visor(destino, indice):
 def main():
     parser = argparse.ArgumentParser(description="Copia WhatsApp desde un Android.")
     parser.add_argument("--destino", help="carpeta donde guardar la copia")
+    parser.add_argument(
+        "--contacto", action="append", default=[], metavar="NOMBRE_O_NUMERO",
+        help="copiar solo este chat (nombre o número); se puede repetir",
+    )
     args = parser.parse_args()
 
     if not Path(__file__).with_name("visor.html").is_file():
@@ -389,6 +437,7 @@ def main():
     encontrado = False
     agenda = None
     indice = []
+    encontrados = set()
 
     for nombre, rutas in CARPETAS_WHATSAPP.items():
         raiz = next((r for r in rutas if existe(f"{r}/Media") or existe(f"{r}/Databases")), None)
@@ -410,10 +459,13 @@ def main():
             if pedir_clave_y_descifrar(local / "Databases" / "msgstore.db.crypt15", salida, nombre):
                 ruta_db = salida
             else:
-                print("Se copiarán los archivos, pero no los chats.")
+                print("Sin los chats no se puede filtrar: no se copia nada." if args.contacto
+                      else "Se copiarán los archivos, pero no los chats.")
 
-        print("\nCopiando archivos multimedia...")
-        copiar_multimedia(raiz, local, errores)
+        # Con --contacto solo se traen, más abajo, los archivos de esos chats.
+        if not args.contacto:
+            print("\nCopiando archivos multimedia...")
+            copiar_multimedia(raiz, local, errores)
 
         if ruta_db:
             print("\nOrganizando por contacto...")
@@ -422,9 +474,16 @@ def main():
                 if not agenda:
                     print("No se pudo leer la agenda: las carpetas solo tendrán el número.")
             try:
-                generar_chats(ruta_db, local, agenda, indice)
+                generar_chats(ruta_db, local, agenda, indice, raiz, args.contacto, encontrados)
             except sqlite3.Error as error:
                 errores.append(f"{nombre}: no se pudo leer la base de datos ({error})")
+
+        # El respaldo contiene todos los chats; con filtro no se conserva.
+        if args.contacto:
+            shutil.rmtree(local / "Databases", ignore_errors=True)
+
+    errores += [f"No se encontró ningún chat para: {b}"
+                for b in args.contacto if b not in encontrados]
 
     if not encontrado:
         sys.exit("No se encontró la carpeta de WhatsApp en el teléfono.")
