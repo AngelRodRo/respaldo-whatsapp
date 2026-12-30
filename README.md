@@ -28,6 +28,15 @@ Works with both WhatsApp and WhatsApp Business.
 
 ### Windows (PowerShell)
 
+**Automatic:** download or clone this repository and, from its folder, run the
+command below. It installs Python, ADB and Git, and also does step 3 for you.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\setup-windows.ps1
+```
+
+**Manual:**
+
 ```powershell
 winget install Python.Python.3.13
 winget install Google.PlatformTools
