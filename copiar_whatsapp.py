@@ -6,18 +6,20 @@ Antes de ejecutarlo:
      clave de 64 dígitos y haz un respaldo.
   2. Activa la depuración USB en el teléfono.
   3. Instala la librería de descifrado (Python 3.11 o superior):
-     pip install wa-crypt-tools
+     pip install wa-crypt-tools==0.1.0
 
 Uso:
-    python copiar_whatsapp.py --destino ~/Desktop/respaldo_whatsapp
+    python copiar_whatsapp.py --destino ~/respaldo_whatsapp
     python copiar_whatsapp.py --contacto "Ana" --contacto +18095550199
 
 Al terminar, abre visor.html (en la carpeta de destino) para recorrer los chats.
 El archivo visor.html debe estar junto a este script.
 
-El resultado queda SIN CIFRAR en la carpeta de destino.
+El resultado queda SIN CIFRAR en la carpeta de destino: no uses una que se
+sincronice con la nube. La base de datos descifrada se borra al terminar.
 """
 import argparse
+import atexit
 import getpass
 import html
 import json
@@ -138,7 +140,9 @@ def nombre_en_agenda(numero, agenda):
 # ---------- Descifrado ----------
 
 def descifrar(cifrado, salida, clave):
-    from wa_crypt_tools import DatabaseFactory, KeyFactory
+    # Estas rutas sirven para la versión publicada (0.1.0) y las posteriores.
+    from wa_crypt_tools.lib.db.dbfactory import DatabaseFactory
+    from wa_crypt_tools.lib.key.keyfactory import KeyFactory
 
     llave = KeyFactory.new(clave)
     with open(cifrado, "rb") as f:
@@ -412,6 +416,25 @@ def crear_visor(destino, indice):
     shutil.copy(Path(__file__).with_name("visor.html"), destino / "visor.html")
 
 
+# ---------- Privacidad ----------
+
+def borrar(ruta):
+    """Elimina datos sensibles; también se usa si el script falla o se interrumpe."""
+    if ruta.is_dir():
+        shutil.rmtree(ruta, ignore_errors=True)
+    else:
+        ruta.unlink(missing_ok=True)
+
+
+def avisar_si_sincroniza(destino):
+    nube = ("onedrive", "dropbox", "google drive", "mobile documents", "desktop", "documents")
+    if any(parte.lower().startswith(nube) for parte in destino.parts):
+        print(
+            "\nAVISO: esa carpeta podría sincronizarse con la nube y subir tus chats sin "
+            "cifrar. Pulsa Ctrl+C para cancelar y elige otra."
+        )
+
+
 # ---------- Principal ----------
 
 def main():
@@ -429,10 +452,11 @@ def main():
     try:
         import wa_crypt_tools  # noqa: F401
     except ImportError as error:
-        sys.exit(f"Falta la librería de descifrado ({error}). Instálala con: pip install wa-crypt-tools")
+        sys.exit(f"Falta la librería de descifrado ({error}). Instálala con: pip install wa-crypt-tools==0.1.0")
 
     marca = datetime.now().strftime("%Y-%m-%d_%H%M%S")
     destino = Path(args.destino or f"whatsapp_{marca}").expanduser().resolve()
+    avisar_si_sincroniza(destino)
     errores = []
     encontrado = False
     agenda = None
@@ -449,6 +473,9 @@ def main():
 
         # Primero el respaldo, para pedir la clave antes de la copia larga.
         ruta_db = None
+        # El respaldo contiene todos los chats: con filtro no se conserva nada de él.
+        if args.contacto:
+            atexit.register(borrar, local / "Databases")
         remoto = f"{raiz}/Databases/msgstore.db.crypt15"
         if not existe(remoto, "-f"):
             print("No hay respaldo .crypt15: activa la clave de 64 dígitos y haz una copia en WhatsApp.")
@@ -456,6 +483,7 @@ def main():
             errores.append(remoto)
         else:
             salida = local / "Databases" / "msgstore.db"
+            atexit.register(borrar, salida)
             if pedir_clave_y_descifrar(local / "Databases" / "msgstore.db.crypt15", salida, nombre):
                 ruta_db = salida
             else:
@@ -477,10 +505,6 @@ def main():
                 generar_chats(ruta_db, local, agenda, indice, raiz, args.contacto, encontrados)
             except sqlite3.Error as error:
                 errores.append(f"{nombre}: no se pudo leer la base de datos ({error})")
-
-        # El respaldo contiene todos los chats; con filtro no se conserva.
-        if args.contacto:
-            shutil.rmtree(local / "Databases", ignore_errors=True)
 
     errores += [f"No se encontró ningún chat para: {b}"
                 for b in args.contacto if b not in encontrados]

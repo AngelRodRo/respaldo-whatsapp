@@ -24,9 +24,9 @@ $env:Path = [Environment]::GetEnvironmentVariable("Path", "Machine") + ";" +
 py -3.13 -m venv "$HOME\wsp-venv"
 if ($LASTEXITCODE -ne 0) { throw "Could not create the virtual environment." }
 
-& "$HOME\wsp-venv\Scripts\python.exe" -m pip install wa-crypt-tools
+& "$HOME\wsp-venv\Scripts\python.exe" -m pip install wa-crypt-tools==0.1.0
 if ($LASTEXITCODE -ne 0) { throw "Could not install wa-crypt-tools." }
 
 adb version
 Write-Host "`nSetup complete. Connect your phone and run:"
-Write-Host '& $HOME\wsp-venv\Scripts\python copiar_whatsapp.py --destino $HOME\Desktop\respaldo_whatsapp'
+Write-Host '& $HOME\wsp-venv\Scripts\python copiar_whatsapp.py --destino $HOME\respaldo_whatsapp'

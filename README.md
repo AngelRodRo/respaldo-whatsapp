@@ -113,14 +113,14 @@ Windows (PowerShell):
 
 ```powershell
 py -m venv $HOME\wsp-venv
-& $HOME\wsp-venv\Scripts\pip install wa-crypt-tools
+& $HOME\wsp-venv\Scripts\pip install wa-crypt-tools==0.1.0
 ```
 
 macOS and Linux:
 
 ```bash
 python3 -m venv ~/wsp-venv
-~/wsp-venv/bin/pip install wa-crypt-tools
+~/wsp-venv/bin/pip install wa-crypt-tools==0.1.0
 ```
 
 ## 4. Prepare the phone
@@ -152,13 +152,13 @@ Run these from the project folder.
 Windows (PowerShell):
 
 ```powershell
-& $HOME\wsp-venv\Scripts\python copiar_whatsapp.py --destino $HOME\Desktop\respaldo_whatsapp
+& $HOME\wsp-venv\Scripts\python copiar_whatsapp.py --destino $HOME\respaldo_whatsapp
 ```
 
 macOS and Linux:
 
 ```bash
-~/wsp-venv/bin/python copiar_whatsapp.py --destino ~/Desktop/respaldo_whatsapp
+~/wsp-venv/bin/python copiar_whatsapp.py --destino ~/respaldo_whatsapp
 ```
 
 To copy only specific chats, add `--contacto` with a name (partial is fine) or a
@@ -187,13 +187,18 @@ respaldo_whatsapp/
 └── WhatsApp/
     ├── Contactos/    # one folder per chat, with chat.html and its files
     ├── Media/        # every file, grouped by type
-    └── Databases/    # original and decrypted backup
+    └── Databases/    # original encrypted backup
 ```
 
 ## Privacy
 
 - Use it only on your own phone or with the owner's permission.
-- The output is stored **unencrypted** on your computer.
+- The output is stored **unencrypted** on your computer. Don't save it in a folder
+  synced to the cloud (OneDrive, iCloud Desktop and Documents, Dropbox).
+- The decrypted database is deleted when the script ends, fails or is stopped with
+  Ctrl+C. Closing the window or cutting the power can leave it behind.
+- Attachments you received may be harmful: don't open programs or files you don't
+  recognize.
 - Never commit the output folder or your key to the repository.
 - When you're done you can turn end-to-end encrypted backup off in WhatsApp and
   create a new backup.
