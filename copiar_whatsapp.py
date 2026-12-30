@@ -20,6 +20,7 @@ sincronice con la nube. La base de datos descifrada se borra al terminar.
 """
 import argparse
 import atexit
+import contextlib
 import getpass
 import hashlib
 import html
@@ -138,15 +139,32 @@ def copiar_archivo(raiz, local, relativa):
     return True
 
 
-def recuperar_carpeta(raiz, local, carpeta, errores):
-    """Si adb abandona una carpeta a medias, copia lo que falta archivo por archivo."""
-    print(f"Falló la copia de '{carpeta}'. Copiando lo que falta uno por uno...")
-    lista = shell(f"find {shlex.quote(f'{raiz}/{carpeta}')} -type f").stdout.splitlines()
-    if not lista:
-        errores.append(f"{raiz}/{carpeta}")
-    for remoto in lista:
-        if not copiar_archivo(raiz, local, remoto[len(raiz) + 1:]):
+def completar_carpeta(raiz, local, carpeta, errores):
+    """Copia uno por uno solo los archivos que faltan o quedaron incompletos."""
+    salida = shell(
+        f"find {shlex.quote(f'{raiz}/{carpeta}')} -type f -exec stat -c '%s %n' {{}} +"
+    ).stdout
+    if not salida:
+        # Carpeta vacía o que no se pudo leer.
+        if not (local / carpeta).exists():
+            errores.append(f"{raiz}/{carpeta}")
+        return
+    nuevos = presentes = 0
+    for linea in salida.splitlines():
+        tamano, _, remoto = linea.partition(" ")
+        relativa = remoto[len(raiz) + 1:]
+        copias = [local / relativa, local / ruta_local(relativa)]
+        if any(c.is_file() and c.stat().st_size == int(tamano) for c in copias):
+            presentes += 1
+            continue
+        for incompleta in copias:
+            if incompleta.is_file():
+                incompleta.unlink()
+        if copiar_archivo(raiz, local, relativa):
+            nuevos += 1
+        else:
             errores.append(remoto)
+    print(f"  {carpeta}: {nuevos} copiados, {presentes} ya estaban")
 
 
 def copiar_multimedia(raiz, local, errores):
@@ -155,8 +173,11 @@ def copiar_multimedia(raiz, local, errores):
         # Las carpetas ocultas (.Statuses, etc.) son caché; se omiten.
         if elemento.startswith("."):
             continue
-        if not copiar(f"{media}/{elemento}", local / "Media"):
-            recuperar_carpeta(raiz, local, f"Media/{elemento}", errores)
+        if (local / "Media" / elemento).exists():
+            completar_carpeta(raiz, local, f"Media/{elemento}", errores)
+        elif not copiar(f"{media}/{elemento}", local / "Media"):
+            print(f"Falló la copia de '{elemento}'. Copiando lo que falta uno por uno...")
+            completar_carpeta(raiz, local, f"Media/{elemento}", errores)
 
 
 def leer_agenda():
@@ -265,7 +286,9 @@ def agregar_archivo(origen, carpeta):
     destino = carpeta / tipo / nombre
     destino.parent.mkdir(exist_ok=True)
     contador = 2
-    while destino.exists() and not destino.samefile(origen):
+    # Al repetir la copia se reutiliza el archivo que ya estaba en la carpeta.
+    while (destino.exists() and not destino.samefile(origen)
+           and destino.stat().st_size != origen.stat().st_size):
         base, sufijo = os.path.splitext(nombre)
         destino = carpeta / tipo / f"{base} ({contador}){sufijo}"
         contador += 1
@@ -297,8 +320,12 @@ def fecha(milisegundos):
         return ""
 
 
-def generar_chats(ruta_db, local, agenda, indice, raiz, buscados, encontrados):
-    db = sqlite3.connect(ruta_db)
+def generar_chats(ruta_db, local, agenda, indice, raiz, buscados, encontrados, errores):
+    with contextlib.closing(sqlite3.connect(ruta_db)) as db:
+        escribir_chats(db, local, agenda, indice, raiz, buscados, encontrados, errores)
+
+
+def escribir_chats(db, local, agenda, indice, raiz, buscados, encontrados, errores):
     jids = {i: (u or "", s or "") for i, u, s in db.execute("SELECT _id, user, server FROM jid")}
     # WhatsApp usa identificadores "lid"; jid_map los relaciona con el número.
     mapa = {}
@@ -381,8 +408,13 @@ def generar_chats(ruta_db, local, agenda, indice, raiz, buscados, encontrados):
                     if buscados:
                         traer_archivo(raiz, local, archivo)
                     origen = buscar_archivo(local, archivo)
+                    relativa = None
                     if origen:
-                        relativa = agregar_archivo(origen, carpeta)
+                        try:
+                            relativa = agregar_archivo(origen, carpeta)
+                        except OSError:
+                            errores.append(f"No se pudo poner en la carpeta del chat: {origen}")
+                    if relativa:
                         partes.append(etiqueta(relativa))
                         # El visor está en la raíz de la copia.
                         adjunto = (carpeta / relativa).relative_to(local.parent).as_posix()
@@ -406,7 +438,6 @@ def generar_chats(ruta_db, local, agenda, indice, raiz, buscados, encontrados):
         total_chats += 1
         total_mensajes += len(filas)
 
-    db.close()
     print(f"  {total_chats} chats, {total_mensajes} mensajes")
     if faltantes:
         print(f"  {faltantes} archivos ya no estaban en el teléfono")
@@ -470,10 +501,13 @@ def crear_visor(destino, indice):
 
 def borrar(ruta):
     """Elimina datos sensibles; también se usa si el script falla o se interrumpe."""
-    if ruta.is_dir():
-        shutil.rmtree(ruta, ignore_errors=True)
-    else:
-        ruta.unlink(missing_ok=True)
+    try:
+        if ruta.is_dir():
+            shutil.rmtree(ruta)
+        else:
+            ruta.unlink(missing_ok=True)
+    except OSError:
+        print(f"\nIMPORTANTE: no se pudo borrar {ruta}. Contiene datos sin cifrar: bórralo a mano.")
 
 
 def avisar_si_sincroniza(destino):
@@ -552,7 +586,8 @@ def main():
                 if not agenda:
                     print("No se pudo leer la agenda: las carpetas solo tendrán el número.")
             try:
-                generar_chats(ruta_db, local, agenda, indice, raiz, args.contacto, encontrados)
+                generar_chats(ruta_db, local, agenda, indice, raiz, args.contacto,
+                              encontrados, errores)
             except sqlite3.Error as error:
                 errores.append(f"{nombre}: no se pudo leer la base de datos ({error})")
 

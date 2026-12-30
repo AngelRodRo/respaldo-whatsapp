@@ -171,7 +171,8 @@ phone number, once per chat:
 Only those chats and their files are saved. The backup holds every chat, so it
 is deleted from the output folder when this option is used.
 
-`--destino` sets the output folder. The script asks for your 64-digit key while
+`--destino` sets the output folder. Run it again with the same folder to copy only
+the files that are new or incomplete. The script asks for your 64-digit key while
 it runs and does not store it. The key is not shown as you type; on Windows,
 right-click to paste it. Press Enter without a key to copy only the files and
 skip the chats.
