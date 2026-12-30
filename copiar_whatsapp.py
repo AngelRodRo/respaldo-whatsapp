@@ -21,6 +21,7 @@ sincronice con la nube. La base de datos descifrada se borra al terminar.
 import argparse
 import atexit
 import getpass
+import hashlib
 import html
 import json
 import os
@@ -102,6 +103,52 @@ def copiar(remoto, carpeta_local):
     return subprocess.run(["adb", "pull", "-a", remoto, str(carpeta_local)]).returncode == 0
 
 
+def nombre_seguro(nombre):
+    """Nombre que Windows acepta y lo bastante corto para no exceder la ruta máxima."""
+    limpio = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "_", nombre).rstrip(". ")
+    if limpio == nombre and len(nombre.encode("utf-8", "replace")) <= 80:
+        return nombre
+    base, extension = os.path.splitext(limpio)
+    base = base.encode("utf-8", "ignore")[:60].decode("utf-8", "ignore").rstrip(". ")
+    # La huella evita que dos nombres recortados iguales se pisen.
+    huella = hashlib.sha1(nombre.encode("utf-8", "replace")).hexdigest()[:6]
+    return f"{base}~{huella}{extension[:12]}"
+
+
+def ruta_local(relativa):
+    return "/".join(nombre_seguro(parte) for parte in relativa.split("/"))
+
+
+def copiar_archivo(raiz, local, relativa):
+    """Copia un solo archivo. Devuelve True si salió bien."""
+    destino = local / ruta_local(relativa)
+    if (local / relativa).is_file() or destino.is_file():
+        return True
+    destino.parent.mkdir(parents=True, exist_ok=True)
+    # adb escribe con un nombre simple y Python lo renombra después.
+    temporal = destino.parent / "_copiando.tmp"
+    if adb("pull", "-a", f"{raiz}/{relativa}", str(temporal)).returncode != 0:
+        temporal.unlink(missing_ok=True)
+        return False
+    try:
+        temporal.replace(destino)
+    except OSError:
+        temporal.unlink(missing_ok=True)
+        return False
+    return True
+
+
+def recuperar_carpeta(raiz, local, carpeta, errores):
+    """Si adb abandona una carpeta a medias, copia lo que falta archivo por archivo."""
+    print(f"Falló la copia de '{carpeta}'. Copiando lo que falta uno por uno...")
+    lista = shell(f"find {shlex.quote(f'{raiz}/{carpeta}')} -type f").stdout.splitlines()
+    if not lista:
+        errores.append(f"{raiz}/{carpeta}")
+    for remoto in lista:
+        if not copiar_archivo(raiz, local, remoto[len(raiz) + 1:]):
+            errores.append(remoto)
+
+
 def copiar_multimedia(raiz, local, errores):
     media = f"{raiz}/Media"
     for elemento in shell(f"ls -A {shlex.quote(media)}").stdout.splitlines():
@@ -109,7 +156,7 @@ def copiar_multimedia(raiz, local, errores):
         if elemento.startswith("."):
             continue
         if not copiar(f"{media}/{elemento}", local / "Media"):
-            errores.append(f"{media}/{elemento}")
+            recuperar_carpeta(raiz, local, f"Media/{elemento}", errores)
 
 
 def leer_agenda():
@@ -196,7 +243,11 @@ def buscar_archivo(local, ruta):
     posicion = (ruta or "").find("Media/")
     if posicion < 0:
         return None
-    archivo = (local / ruta[posicion:]).resolve()
+    relativa = ruta[posicion:]
+    archivo = (local / relativa).resolve()
+    if not archivo.is_file():
+        # Puede haberse guardado con un nombre adaptado.
+        archivo = (local / ruta_local(relativa)).resolve()
     if (local / "Media").resolve() not in archivo.parents or not archivo.is_file():
         return None
     return archivo
@@ -210,11 +261,13 @@ def agregar_archivo(origen, carpeta):
     else:
         tipo = next((t for t, exts in TIPOS.items() if extension in exts), "Documentos")
 
-    destino = carpeta / tipo / origen.name
+    nombre = nombre_seguro(origen.name)
+    destino = carpeta / tipo / nombre
     destino.parent.mkdir(exist_ok=True)
     contador = 2
     while destino.exists() and not destino.samefile(origen):
-        destino = carpeta / tipo / f"{origen.stem} ({contador}){origen.suffix}"
+        base, sufijo = os.path.splitext(nombre)
+        destino = carpeta / tipo / f"{base} ({contador}){sufijo}"
         contador += 1
     if not destino.exists():
         try:
@@ -382,11 +435,8 @@ def traer_archivo(raiz, local, ruta):
     if posicion < 0:
         return
     relativa = ruta[posicion:]
-    if ".." in relativa.split("/") or (local / relativa).is_file():
-        return
-    carpeta = (local / relativa).parent
-    carpeta.mkdir(parents=True, exist_ok=True)
-    adb("pull", "-a", f"{raiz}/{relativa}", str(carpeta))
+    if ".." not in relativa.split("/"):
+        copiar_archivo(raiz, local, relativa)
 
 
 # ---------- Visor ----------
