@@ -9,11 +9,11 @@
 @media(prefers-color-scheme:dark){:root{--panel:#111b21;--cabecera:#202c33;--suave:#202c33;--hover:#202c33;--activo:#2a3942;--borde:#222d34;--texto:#e9edef;--gris:#8696a0;--fondo:#0b141a;--entra:#202c33;--sale:#005c4b;--acento:#00a884;--avatar:#6a7175;--silueta:#cfd4d6;color-scheme:dark}}
 *{box-sizing:border-box;margin:0;padding:0}
 [hidden]{display:none!important}
-body{font-family:"Segoe UI",Helvetica Neue,Helvetica,system-ui,sans-serif;height:100vh;display:flex;overflow:hidden;color:var(--texto);background:var(--panel)}
+body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",sans-serif;-webkit-font-smoothing:antialiased;height:100vh;display:flex;overflow:hidden;color:var(--texto);background:var(--panel)}
 aside{width:clamp(300px,32%,420px);flex:none;display:flex;flex-direction:column;background:var(--panel);border-right:1px solid var(--borde)}
 main{flex:1;min-width:0;display:flex;flex-direction:column;background:var(--fondo) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120' fill='none' stroke='%23887766' stroke-opacity='.12' stroke-width='1.6' stroke-linecap='round'%3E%3Cpath d='M12 14h22a5 5 0 015 5v9a5 5 0 01-5 5H22l-8 6v-6h-2a5 5 0 01-5-5v-9a5 5 0 015-5z'/%3E%3Ccircle cx='82' cy='24' r='11'/%3E%3Cpath d='M77 27q5 4 10 0M78 20h.1M86 20h.1'/%3E%3Cpath d='M22 72l5 10 11 1-8 8 2 11-10-5-10 5 2-11-8-8 11-1z'/%3E%3Cpath d='M70 68v24a6 6 0 11-4-6M70 68l20-4v22a6 6 0 11-4-6'/%3E%3Cpath d='M102 52c4-8 16-2 8 6l-8 7-8-7c-8-8 4-14 8-6zM52 46l8 8M60 46l-8 8M48 108q6-8 12 0t12 0'/%3E%3C/svg%3E")}
 header{display:flex;gap:12px;align-items:center;padding:10px 16px;background:var(--cabecera);min-height:60px}
-h1{font-size:22px;color:var(--acento)}
+h1{font-size:22px;font-weight:700;letter-spacing:-.2px;color:var(--acento)}
 input{font:inherit;font-size:14px;border:2px solid transparent;border-radius:24px;padding:7px 16px;background:var(--suave);color:var(--texto);outline:0;min-width:0}
 input:focus{border-color:var(--acento);background:var(--panel)}
 #buscar{margin:4px 12px 8px}
@@ -27,8 +27,8 @@ input:focus{border-color:var(--acento);background:var(--panel)}
 .info{flex:1;min-width:0;height:100%;padding-right:15px;display:flex;flex-direction:column;justify-content:center;border-bottom:1px solid var(--borde)}
 .fila{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
 .nombre,.vista{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.nombre{font-size:17px}
-.vista,.cuando{color:var(--gris);font-size:14px;margin-top:2px}
+.nombre{font-size:16px;font-weight:500}
+.vista,.cuando{color:var(--gris);font-size:13.5px;margin-top:3px}
 .cuando{flex:none;font-size:12px}
 #titulo{flex:1;min-width:0}
 #titulo b{display:block;font-weight:500;font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

@@ -6,7 +6,9 @@ if (-not (Get-Command winget -ErrorAction SilentlyContinue)) {
 }
 
 foreach ($package in "Python.Python.3.13", "Google.PlatformTools", "Git.Git") {
-    winget list --id $package --exact | Out-Null
+    Write-Host "`nChecking $package... (if winget asks about its terms, answer Y or N)"
+    # The output is not hidden: winget may be waiting for an answer.
+    winget list --id $package --exact
     if ($LASTEXITCODE -eq 0) {
         Write-Host "$package is already installed."
         continue
