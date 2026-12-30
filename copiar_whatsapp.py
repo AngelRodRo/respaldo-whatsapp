@@ -150,7 +150,11 @@ def completar_carpeta(raiz, local, carpeta, errores):
             errores.append(f"{raiz}/{carpeta}")
         return
     nuevos = presentes = 0
-    for linea in salida.splitlines():
+    lineas = salida.splitlines()
+    print(f"  {carpeta}: revisando {len(lineas)} archivos...", flush=True)
+    for numero, linea in enumerate(lineas, 1):
+        if numero % 500 == 0:
+            print(f"    revisados {numero} de {len(lineas)}", flush=True)
         tamano, _, remoto = linea.partition(" ")
         relativa = remoto[len(raiz) + 1:]
         copias = [local / relativa, local / ruta_local(relativa)]
@@ -160,6 +164,7 @@ def completar_carpeta(raiz, local, carpeta, errores):
         for incompleta in copias:
             if incompleta.is_file():
                 incompleta.unlink()
+        print(f"    [{numero}/{len(lineas)}] {remoto.rsplit('/', 1)[-1]}", flush=True)
         if copiar_archivo(raiz, local, relativa):
             nuevos += 1
         else:
